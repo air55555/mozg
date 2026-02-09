@@ -1,0 +1,110 @@
+## Simple Russian Voice Assistant
+
+A minimal Russian-only voice assistant that works on **Windows** and **Raspberry Pi**.  
+Very simple rule-based chat, offline operation, no complex setup.
+
+### Features
+- Press Enter to record, speak in Russian
+- Speech recognition with Vosk (Russian model)
+- Simple rule-based responses in Russian
+- Text-to-speech with pyttsx3 (works on Windows and Linux)
+- No internet connection required after setup
+
+### Requirements
+- Python 3.9 or newer
+- Windows 10/11 or Raspberry Pi OS (32-bit or 64-bit)
+- Microphone and speakers/headphones
+
+### Installation
+
+#### 1. Install Python dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+#### 2. Download Vosk Russian Model
+
+Download the small Russian model from [Vosk Models](https://alphacephei.com/vosk/models):
+
+```bash
+# Create models directory
+mkdir -p models/vosk
+
+# Download and extract (Linux/Mac)
+cd models/vosk
+wget https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip
+unzip vosk-model-small-ru-0.22.zip
+mv vosk-model-small-ru-0.22 ru
+cd ../..
+```
+
+**Windows**: Download the ZIP file manually, extract it, and rename the folder to `ru`, then place it in `models/vosk/`
+
+#### 3. Run
+
+```bash
+python assistant.py
+```
+
+### Usage
+
+- Press **Enter** to start recording (speak in Russian)
+- The assistant will transcribe your speech and respond
+- Type **q** to quit
+
+### How It Works
+
+1. **Speech Recognition**: Uses Vosk with Russian model (`vosk-model-small-ru-0.22`)
+2. **Chat Logic**: Simple keyword matching:
+   - "привет" → greeting responses
+   - "как дела" → status responses  
+   - "анекдот" → joke responses
+   - "время" → current time
+   - Other → fallback responses
+3. **Text-to-Speech**: Uses pyttsx3:
+   - Windows: Uses SAPI voices (install Russian language pack for best results)
+   - Linux/Raspberry Pi: Uses espeak or festival (may need `sudo apt install espeak espeak-data`)
+
+### Customizing Responses
+
+Edit the `RESPONSES` dictionary in `assistant.py`:
+
+```python
+RESPONSES = {
+    "ваше_слово": [
+        "Ответ 1",
+        "Ответ 2",
+    ],
+}
+```
+
+### Troubleshooting
+
+**Windows:**
+- If no Russian voice: Install Russian language pack in Windows Settings
+- Microphone not working: Check Windows Sound Settings
+
+**Raspberry Pi:**
+- Install audio libraries: `sudo apt install portaudio19-dev python3-pyaudio`
+- For better TTS: `sudo apt install espeak espeak-data`
+- Test microphone: `arecord -l` to list devices
+
+**Both platforms:**
+- Model not found: Make sure `models/vosk/ru` contains the Vosk model files
+- Audio errors: Check microphone permissions and default audio device
+
+### File Structure
+
+```
+assistant.py          # Main script
+requirements.txt      # Python dependencies
+README.md            # This file
+models/
+  vosk/
+    ru/              # Vosk Russian model (download separately)
+```
+
+### License
+
+MIT License - feel free to modify and use as needed.

@@ -1,0 +1,13 @@
+# Simple Russian Voice Assistant
+# This file is optional - the assistant uses hardcoded defaults
+# You can customize responses directly in assistant.py
+
+# Audio settings (if you want to modify recording)
+# Default: 5 seconds recording, 16000 Hz sample rate
+
+# Vosk model path (auto-detected, but you can override)
+# Default: looks for models/vosk/ru
+
+# TTS settings (pyttsx3 handles this automatically)
+# Windows: uses SAPI voices
+# Linux: uses espeak/festival
