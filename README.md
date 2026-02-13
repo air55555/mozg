@@ -49,9 +49,10 @@ python assistant.py
 
 ### Usage
 
-- Press **Enter** to start recording (speak in Russian)
+- The assistant continuously listens to your microphone
+- Speak in Russian when you want to interact
 - The assistant will transcribe your speech and respond
-- Type **q** to quit
+- Press **Ctrl+C** to quit
 
 ### How It Works
 
@@ -68,7 +69,7 @@ python assistant.py
 
 ### Customizing Responses
 
-Edit the `RESPONSES` dictionary in `assistant.py`:
+Edit the `RESPONSES` dictionary in `replies.py`:
 
 ```python
 RESPONSES = {
@@ -77,13 +78,33 @@ RESPONSES = {
         "Ответ 2",
     ],
 }
+
+# Or add to FALLBACKS for random responses
+FALLBACKS = [
+    "Your fallback response here",
+]
 ```
+
+### Logging
+
+The assistant logs all interactions to `assistant.log` with timestamps.
+
+**Default logging level:** INFO (shows user input, assistant responses, and important events)
+
+**Enable debug logging** (verbose comtypes/SAPI messages):
+- Windows (cmd): `set ASSISTANT_DEBUG=1 && python assistant.py`
+- Windows (PowerShell): `$env:ASSISTANT_DEBUG=1; python assistant.py`
+- Linux/macOS: `ASSISTANT_DEBUG=1 python assistant.py`
+
+Debug logging includes detailed Windows SAPI/COM messages which can help troubleshoot TTS issues.
 
 ### Troubleshooting
 
 **Windows:**
 - If no Russian voice: Install Russian language pack in Windows Settings
 - Microphone not working: Check Windows Sound Settings
+- No sound output: Install `comtypes` for better TTS: `pip install comtypes`
+- Enable debug logging to see detailed TTS voice setup messages
 
 **Raspberry Pi:**
 - Install audio libraries: `sudo apt install portaudio19-dev python3-pyaudio`
@@ -93,13 +114,16 @@ RESPONSES = {
 **Both platforms:**
 - Model not found: Make sure `models/vosk/ru` contains the Vosk model files
 - Audio errors: Check microphone permissions and default audio device
+- Check `assistant.log` for detailed error messages
 
 ### File Structure
 
 ```
 assistant.py          # Main script
+replies.py            # Response dictionary and logic
 requirements.txt      # Python dependencies
 README.md            # This file
+assistant.log         # Log file (created automatically)
 models/
   vosk/
     ru/              # Vosk Russian model (download separately)
