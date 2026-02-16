@@ -15,8 +15,18 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-# Set to 1 or "1" to enable debug logging (verbose comtypes/SAPI messages)
+# Set to 1 or "1" to enable debug logging
 DEBUG_LOG = os.environ.get("ASSISTANT_DEBUG", "").strip().lower() in ("1", "true", "yes")
+# Set to 1 or "1" to force pyttsx3 instead of Windows SAPI (WinAPI) on Windows
+USE_PYTTSX3 = os.environ.get("ASSISTANT_USE_PYTTSX3", "").strip().lower() in ("1", "true", "yes")
+#USE_PYTTSX3=1
+# --- Voice tuning (pyttsx3) ---
+# Speech rate: words per minute. Default ~150. Lower = slower (e.g. 100), higher = faster (e.g. 200).
+TTS_RATE = int(os.environ.get("ASSISTANT_TTS_RATE", "150"))
+# Volume: 0.0 to 1.0. Default 0.9.
+TTS_VOLUME = float(os.environ.get("ASSISTANT_TTS_VOLUME", "0.9"))
+# Optional: force a specific voice ID (e.g. Windows SAPI path or Linux voice id). Leave None for auto Russian.
+TTS_VOICE_ID = os.environ.get("ASSISTANT_TTS_VOICE") or None  # e.g. "HKEY_...\TTS_MS_RU-RU_IRINA_11.0" or "ru"
 
 from replies import get_response
 
@@ -39,7 +49,7 @@ except ImportError:
     print("ERROR: Install pyttsx3: pip install pyttsx3")
     sys.exit(1)
 
-# Try to import Windows SAPI directly for better control
+# Prefer Windows SAPI (WinAPI) when available - more reliable than pyttsx3 on Windows
 if platform.system() == "Windows":
     try:
         import comtypes.client
@@ -47,7 +57,7 @@ if platform.system() == "Windows":
     except ImportError:
         SAPI_AVAILABLE = False
         print("WARNING: comtypes not available. Install with: pip install comtypes")
-        print("Will use pyttsx3 instead (may have sound issues)")
+        print("Will use pyttsx3 instead (may have sound issues on Windows)")
 else:
     SAPI_AVAILABLE = False
 
@@ -143,33 +153,47 @@ def speak_text_windows_sapi(text, voice_id=None):
 
 def speak_text(text, voice_id=None):
     """Speak text in Russian. Uses Windows SAPI directly if available, otherwise pyttsx3."""
-    print(f"Assistant: {text}")
     logger = logging.getLogger(__name__)
+    logger.info(f"Saying: {text}")
+    print(f"Assistant: {text}")
     
-    # Try Windows SAPI first (more reliable)
-    if platform.system() == "Windows" and SAPI_AVAILABLE:
+    # Use Windows SAPI unless USE_PYTTSX3 is set
+    if platform.system() == "Windows" and SAPI_AVAILABLE and not USE_PYTTSX3:
         try:
             speak_text_windows_sapi(text, voice_id=voice_id)
             return
         except Exception as e:
             logger.warning(f"Windows SAPI failed, using pyttsx3: {e}")
     
-    # Fallback to pyttsx3
+    # Fallback to pyttsx3 (Linux/Raspberry Pi, or Windows when comtypes not used)
     tts_engine = None
     try:
+        # New engine per call - required on Windows to avoid "no sound after first speak" bug
         tts_engine = pyttsx3.init()
         
+        # Set properties in fixed order: voice first, then volume/rate
         if voice_id:
-            tts_engine.setProperty("voice", voice_id)
-            current_voice = tts_engine.getProperty("voice")
-            logger.info(f"Voice set (pyttsx3): {current_voice}")
+            try:
+                tts_engine.setProperty("voice", voice_id)
+                logger.info(f"Voice set (pyttsx3): {tts_engine.getProperty('voice')}")
+            except Exception as e:
+                logger.warning(f"Could not set voice: {e}")
         
-        tts_engine.setProperty("volume", 0.9)
-        tts_engine.setProperty("rate", 150)
+        tts_engine.setProperty("volume", TTS_VOLUME)
+        tts_engine.setProperty("rate", TTS_RATE)
         
-        # Speak
+        # Clear any previous state
+        try:
+            tts_engine.stop()
+        except Exception:
+            pass
+        time.sleep(0.05)
+        
         tts_engine.say(text)
         tts_engine.runAndWait()
+        
+        # Let engine finish before cleanup (reduces glitches on some systems)
+        time.sleep(0.1)
         
     except Exception as e:
         print(f"Error during speech synthesis: {e}")
@@ -178,9 +202,12 @@ def speak_text(text, voice_id=None):
         if tts_engine:
             try:
                 tts_engine.stop()
-            except:
+            except Exception:
                 pass
-            del tts_engine
+            try:
+                del tts_engine
+            except Exception:
+                pass
 
 
 def main():
@@ -201,6 +228,8 @@ def main():
     
     # Initialize TTS
     print("Initializing text-to-speech...")
+    if platform.system() == "Windows" and USE_PYTTSX3:
+        print("  (Using pyttsx3 - ASSISTANT_USE_PYTTSX3 is set)")
     tts = pyttsx3.init()
     
     # Configure TTS for Russian - set voice once and keep it
@@ -210,7 +239,18 @@ def main():
     russian_voice_found = False
     selected_voice_id = None
     
-    if platform.system() == "Windows":
+    # Optional: use explicit voice from env (ASSISTANT_TTS_VOICE)
+    if TTS_VOICE_ID:
+        try:
+            tts.setProperty("voice", TTS_VOICE_ID)
+            selected_voice_id = TTS_VOICE_ID
+            russian_voice_found = True
+            disp = TTS_VOICE_ID[:60] + "..." if len(TTS_VOICE_ID) > 60 else TTS_VOICE_ID
+            print(f"  ✓ Using voice from ASSISTANT_TTS_VOICE: {disp}")
+        except Exception as e:
+            print(f"  ⚠ Could not set ASSISTANT_TTS_VOICE: {e}")
+    
+    if not russian_voice_found and platform.system() == "Windows":
         # Windows SAPI voices - try to find Russian voice
         for i, voice in enumerate(voices):
             voice_name_lower = voice.name.lower()
@@ -222,14 +262,14 @@ def main():
                 print(f"  ✓ Selected Russian voice: {voice.name}")
                 russian_voice_found = True
                 break
-    else:
-        # Linux - try to use espeak with Russian
+    if not russian_voice_found and platform.system() != "Windows":
+        # Linux / Raspberry Pi - try espeak Russian
         try:
             selected_voice_id = "ru"
             tts.setProperty("voice", selected_voice_id)
             russian_voice_found = True
             print("  ✓ Selected Russian voice for Linux")
-        except:
+        except Exception:
             pass
     
     if not russian_voice_found:
@@ -238,9 +278,9 @@ def main():
             selected_voice_id = voices[0].id
             print(f"  Using: {voices[0].name}")
     
-    # Set TTS properties
-    tts.setProperty("rate", 150)  # Speech rate
-    tts.setProperty("volume", 0.9)  # Volume
+    # Set TTS properties (tunable via ASSISTANT_TTS_RATE / ASSISTANT_TTS_VOLUME)
+    tts.setProperty("rate", TTS_RATE)
+    tts.setProperty("volume", TTS_VOLUME)
     
     # Setup logging to file
     log_file = Path("assistant.log")
@@ -285,8 +325,8 @@ def main():
             logger.warning(f"Voice lost! Re-setting: {selected_voice_id}")
             tts.setProperty("voice", selected_voice_id)
     
-    tts.setProperty("rate", 150)
-    tts.setProperty("volume", 0.9)
+    tts.setProperty("rate", TTS_RATE)
+    tts.setProperty("volume", TTS_VOLUME)
     
     # Final verification before main loop
     if selected_voice_id:
@@ -302,33 +342,30 @@ def main():
 
     try:
         while True:
-            # Record audio silently (don't print message yet)
+            logger.info("Listening...")
             audio_bytes, sample_rate = record_audio(seconds=3, show_message=False)
             
-            # Check if there's actual sound
             if not has_sound(audio_bytes):
-                # No sound detected, continue listening silently
-                # Small delay to avoid CPU overload
+                logger.debug("Waiting (no sound)")
                 time.sleep(0.1)
                 continue
             
-            # Sound detected - process it
-            # Transcribe
+            logger.info("Analyzing...")
             text = transcribe_audio(audio_bytes, sample_rate, recognizer)
 
             if not text:
-                # Nothing recognized - continue listening
+                logger.info("Analyzing: no speech recognized")
                 continue
 
             print(f"You said: {text}")
             logger.info(f"User: {text}")
 
-            # Get response
+            logger.info("Analyzing (choosing response)...")
             response = get_response(text)
 
-            # Speak response (creates new TTS engine for each call)
             speak_text(response, voice_id=selected_voice_id)
             logger.info(f"Assistant: {response}")
+            logger.info("Waiting (next listen)...")
             print()
     except KeyboardInterrupt:
         print("\nGoodbye!")

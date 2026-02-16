@@ -85,6 +85,29 @@ FALLBACKS = [
 ]
 ```
 
+### Tuning voices
+
+You can tune speech **rate**, **volume**, and **voice** via environment variables or by editing constants at the top of `assistant.py`.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ASSISTANT_TTS_RATE` | `150` | Speech rate (words per minute). Lower = slower (e.g. `100`), higher = faster (e.g. `200`). |
+| `ASSISTANT_TTS_VOLUME` | `0.9` | Volume from `0.0` to `1.0`. |
+| `ASSISTANT_TTS_VOICE` | *(auto)* | Force a specific voice ID. Auto normally picks a Russian voice. |
+| `ASSISTANT_USE_PYTTSX3` | *(off)* | Set to `1` to use pyttsx3 instead of Windows SAPI on Windows (for testing or if SAPI has issues). |
+
+**Examples**
+
+- Slower speech: `ASSISTANT_TTS_RATE=100 python assistant.py`
+- Quieter: `ASSISTANT_TTS_VOLUME=0.6 python assistant.py`
+- Use a specific voice (set to the voice ID printed at startup):  
+  `ASSISTANT_TTS_VOICE="HKEY_LOCAL_MACHINE\...\TTS_MS_RU-RU_IRINA_11.0" python assistant.py`  
+  On Linux/Raspberry Pi you can try `ASSISTANT_TTS_VOICE=ru` or another voice ID from the list.
+- Force pyttsx3 on Windows: `ASSISTANT_USE_PYTTSX3=1 python assistant.py`
+
+**In code**  
+Edit at the top of `assistant.py`: `TTS_RATE`, `TTS_VOLUME`, and optionally `TTS_VOICE_ID`.
+
 ### Logging
 
 The assistant logs all interactions to `assistant.log` with timestamps.
